@@ -1,0 +1,38 @@
+services:
+  bpe-api:
+    build:
+      context: ..
+      dockerfile: infra/Dockerfile
+    container_name: bpe-api
+    environment:
+      BPE_ENV: development
+      LOG_LEVEL: INFO
+    ports:
+      - "8000:8000"
+    healthcheck:
+      test:
+        [
+          "CMD",
+          "python",
+          "-c",
+          "import urllib.request; urllib.request.urlopen('http://127.0.0.1:8000/health', timeout=3)",
+        ]
+      interval: 20s
+      timeout: 5s
+      retries: 3
+    restart: unless-stopped
+
+  bpe-ui:
+    image: node:20-alpine
+    container_name: bpe-ui
+    working_dir: /workspace/frontend
+    volumes:
+      - ../frontend:/workspace/frontend
+    environment:
+      VITE_API_BASE_URL: http://localhost:8000
+    command: sh -c "npm install --no-audit --no-fund && npm run dev -- --host 0.0.0.0"
+    ports:
+      - "5173:5173"
+    depends_on:
+      bpe-api:
+        condition: service_healthy
