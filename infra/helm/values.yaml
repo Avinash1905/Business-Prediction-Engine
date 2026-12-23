@@ -1,0 +1,48 @@
+replicaCount: 2
+
+image:
+  repository: ghcr.io/example/bpe-api
+  tag: "0.1.0"
+  pullPolicy: IfNotPresent
+
+service:
+  type: ClusterIP
+  port: 80
+  targetPort: 8000
+
+env:
+  BPE_ENV: production
+  LOG_LEVEL: INFO
+
+rateLimit:
+  enabled: true
+  requestsPerMinute: 120
+
+cors:
+  allowOrigins:
+    - "https://dashboard.example.com"
+  allowCredentials: false
+
+ingress:
+  enabled: false
+  className: nginx
+  hosts:
+    - host: bpe.example.com
+      paths:
+        - path: /
+          pathType: Prefix
+  tls: []
+
+resources:
+  requests:
+    cpu: 200m
+    memory: 256Mi
+  limits:
+    cpu: 1000m
+    memory: 1Gi
+
+autoscaling:
+  enabled: true
+  minReplicas: 2
+  maxReplicas: 8
+  targetCPUUtilizationPercentage: 70
