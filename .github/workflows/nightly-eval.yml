@@ -1,0 +1,83 @@
+name: Nightly Evaluation & Benchmarks
+
+on:
+  schedule:
+    - cron: "30 2 * * *"
+  workflow_dispatch:
+    inputs:
+      seed:
+        description: "Deterministic random seed for synthetic evaluation"
+        required: false
+        default: "42"
+
+permissions:
+  contents: read
+
+concurrency:
+  group: nightly-eval-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  nightly-benchmarks:
+    name: Run Benchmarks (${{ matrix.python-version }})
+    runs-on: ubuntu-latest
+    timeout-minutes: 25
+    strategy:
+      fail-fast: false
+      matrix:
+        python-version: ["3.10", "3.11", "3.12"]
+
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+
+      - name: Set up Python ${{ matrix.python-version }}
+        uses: actions/setup-python@v5
+        with:
+          python-version: ${{ matrix.python-version }}
+
+      - name: Verify package syntax
+        run: python -m compileall -q src/bpe tests
+
+      - name: Run integration test suite
+        env:
+          PYTHONPATH: src
+        run: python -m unittest discover -s tests/integration -v
+
+      - name: Execute forecast benchmark
+        env:
+          PYTHONPATH: src
+          BPE_EVAL_SEED: ${{ github.event.inputs.seed || '42' }}
+        run: |
+          mkdir -p artifacts/nightly
+          python -c "
+          import json, os
+          from bpe.benchmarks.forecast_bench import run_forecast_benchmark
+          res = run_forecast_benchmark(seed=int(os.environ['BPE_EVAL_SEED']))
+          out = 'artifacts/nightly/forecast_bench.json'
+          with open(out, 'w', encoding='utf-8') as f:
+              json.dump([r.__dict__ for r in res], f, indent=2)
+          print(f'Wrote {len(res)} forecast benchmark entries to {out}')
+          "
+
+      - name: Execute ML benchmark
+        env:
+          PYTHONPATH: src
+          BPE_EVAL_SEED: ${{ github.event.inputs.seed || '42' }}
+        run: |
+          python -c "
+          import json, os
+          from bpe.benchmarks.ml_bench import run_ml_benchmark
+          res = run_ml_benchmark(seed=int(os.environ['BPE_EVAL_SEED']))
+          out = 'artifacts/nightly/ml_bench.json'
+          with open(out, 'w', encoding='utf-8') as f:
+              json.dump([r.__dict__ for r in res], f, indent=2)
+          print(f'Wrote {len(res)} ML benchmark entries to {out}')
+          "
+
+      - name: Upload nightly evaluation artifacts
+        uses: actions/upload-artifact@v4
+        with:
+          name: nightly-eval-py${{ matrix.python-version }}
+          path: artifacts/nightly
+          retention-days: 30
